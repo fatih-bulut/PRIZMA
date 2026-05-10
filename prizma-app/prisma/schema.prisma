@@ -1,0 +1,383 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  ADMIN
+  TEACHER
+  STUDENT
+  PARENT
+}
+
+enum AssignmentStatus {
+  DRAFT
+  PUBLISHED
+  CLOSED
+}
+
+enum TaskStatus {
+  TODO
+  IN_PROGRESS
+  COMPLETED
+  SKIPPED
+}
+
+enum AttemptSource {
+  PRACTICE
+  ASSIGNMENT
+  EXAM
+  CHAT
+}
+
+enum ChatActorRole {
+  USER
+  ASSISTANT
+  SYSTEM
+}
+
+enum FocusLevel {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+model User {
+  id           String    @id @default(cuid())
+  email        String    @unique
+  passwordHash String
+  fullName     String
+  role         UserRole
+  isActive     Boolean   @default(true)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  studentProfile StudentProfile?
+  teacherProfile TeacherProfile?
+  parentProfile  ParentProfile?
+
+  createdAssignments Assignment[] @relation("AssignmentCreatedBy")
+  authoredQuestions  Question[]   @relation("QuestionAuthoredBy")
+}
+
+model StudentProfile {
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  linkCode  String?  @unique
+  grade     Int?
+  school    String?
+  classroom String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  teacherLinks      TeacherStudent[]
+  parentLinks       ParentStudent[]
+  classroomMembers  ClassroomStudent[]
+  assignmentTargets AssignmentStudent[]
+  taskProgresses    StudentTaskProgress[]
+  questionAttempts  QuestionAttempt[]
+  topicProgresses   TopicProgress[]
+  focusSessions     FocusSession[]
+  supportChats      SupportChat[]
+  visionEvents      VisionFocusEvent[]
+}
+
+model TeacherProfile {
+  id         String   @id @default(cuid())
+  userId     String   @unique
+  department String?
+  branch     String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  studentLinks TeacherStudent[]
+  classrooms   Classroom[]
+}
+
+model ParentProfile {
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  phone     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  studentLinks ParentStudent[]
+}
+
+model TeacherStudent {
+  id         String   @id @default(cuid())
+  teacherId  String
+  studentId  String
+  isPrimary  Boolean  @default(false)
+  assignedAt DateTime @default(now())
+
+  teacher TeacherProfile @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  student StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([teacherId, studentId])
+  @@index([studentId])
+}
+
+model ParentStudent {
+  id         String   @id @default(cuid())
+  parentId   String
+  studentId  String
+  relation   String?
+  assignedAt DateTime @default(now())
+
+  parent  ParentProfile  @relation(fields: [parentId], references: [id], onDelete: Cascade)
+  student StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([parentId, studentId])
+  @@index([studentId])
+}
+
+model Classroom {
+  id          String   @id @default(cuid())
+  teacherId   String
+  inviteCode  String?  @unique
+  name        String
+  grade       Int?
+  description String?
+  inviteEnabled Boolean @default(true)
+  inviteExpiresAt DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  teacher TeacherProfile @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  members ClassroomStudent[]
+  assignments Assignment[]
+
+  @@index([teacherId])
+}
+
+model ClassroomStudent {
+  id          String   @id @default(cuid())
+  classroomId String
+  studentId   String
+  joinedAt    DateTime @default(now())
+
+  classroom Classroom      @relation(fields: [classroomId], references: [id], onDelete: Cascade)
+  student   StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([classroomId, studentId])
+  @@index([studentId])
+}
+
+model Assignment {
+  id          String           @id @default(cuid())
+  classroomId String?
+  createdById String
+  title       String
+  description String?
+  dueDate     DateTime?
+  status      AssignmentStatus @default(DRAFT)
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  classroom Classroom? @relation(fields: [classroomId], references: [id], onDelete: SetNull)
+  createdBy User       @relation("AssignmentCreatedBy", fields: [createdById], references: [id], onDelete: Cascade)
+
+  tasks   AssignmentTask[]
+  targets AssignmentStudent[]
+
+  @@index([createdById])
+  @@index([classroomId])
+}
+
+model AssignmentTask {
+  id           String     @id @default(cuid())
+  assignmentId String
+  topicId      String?
+  title        String
+  description  String?
+  orderIndex   Int        @default(0)
+  createdAt    DateTime   @default(now())
+
+  assignment Assignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  topic      Topic?      @relation(fields: [topicId], references: [id], onDelete: SetNull)
+  progresses StudentTaskProgress[]
+
+  @@index([assignmentId])
+}
+
+model AssignmentStudent {
+  id           String   @id @default(cuid())
+  assignmentId String
+  studentId    String
+  assignedAt   DateTime @default(now())
+
+  assignment Assignment     @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  student    StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([assignmentId, studentId])
+  @@index([studentId])
+}
+
+model StudentTaskProgress {
+  id           String     @id @default(cuid())
+  studentId    String
+  taskId       String
+  status       TaskStatus @default(TODO)
+  score        Float?
+  notes        String?
+  completedAt  DateTime?
+  updatedAt    DateTime   @updatedAt
+  createdAt    DateTime   @default(now())
+
+  student StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  task    AssignmentTask @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, taskId])
+  @@index([taskId])
+}
+
+model Topic {
+  id          String   @id @default(cuid())
+  subject     String
+  name        String
+  description String?
+  createdAt   DateTime @default(now())
+
+  questions      Question[]
+  taskReferences AssignmentTask[]
+  topicProgress  TopicProgress[]
+  supportChats   SupportChat[]
+
+  @@unique([subject, name])
+}
+
+model Question {
+  id           String   @id @default(cuid())
+  topicId      String?
+  authoredById String?
+  externalRef  String?
+  stem         String
+  answerKey    String?
+  difficulty   Int?
+  createdAt    DateTime @default(now())
+
+  topic      Topic? @relation(fields: [topicId], references: [id], onDelete: SetNull)
+  authoredBy User?  @relation("QuestionAuthoredBy", fields: [authoredById], references: [id], onDelete: SetNull)
+  attempts   QuestionAttempt[]
+
+  @@index([topicId])
+  @@index([authoredById])
+}
+
+model QuestionAttempt {
+  id              String        @id @default(cuid())
+  studentId       String
+  questionId      String
+  source          AttemptSource @default(PRACTICE)
+  selectedAnswer  String?
+  isCorrect       Boolean?
+  solvedAt        DateTime      @default(now())
+  elapsedSeconds  Int?
+  hintUsed        Boolean       @default(false)
+  aiSupportUsed   Boolean       @default(false)
+  supportChatId   String?
+
+  student StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  question Question      @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  supportChat SupportChat? @relation(fields: [supportChatId], references: [id], onDelete: SetNull)
+
+  @@index([studentId, solvedAt])
+  @@index([questionId])
+}
+
+model TopicProgress {
+  id            String   @id @default(cuid())
+  studentId     String
+  topicId       String
+  mastery       Float    @default(0)
+  solvedCount   Int      @default(0)
+  correctCount  Int      @default(0)
+  weakSignal    Boolean  @default(false)
+  lastWorkedAt  DateTime?
+  updatedAt     DateTime @updatedAt
+  createdAt     DateTime @default(now())
+
+  student StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  topic   Topic          @relation(fields: [topicId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, topicId])
+  @@index([topicId])
+}
+
+model FocusSession {
+  id                String     @id @default(cuid())
+  studentId         String
+  startedAt         DateTime   @default(now())
+  endedAt           DateTime?
+  focusLevel        FocusLevel @default(MEDIUM)
+  distractionCount  Int        @default(0)
+  attentionScore    Float?
+  summary           String?
+
+  student StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  visionEvents VisionFocusEvent[]
+
+  @@index([studentId, startedAt])
+}
+
+model VisionFocusEvent {
+  id              String   @id @default(cuid())
+  studentId       String
+  focusSessionId  String?
+  detectedAt      DateTime @default(now())
+  confidence      Float?
+  eyeContact      Boolean?
+  isDistracted    Boolean?
+  postureLabel    String?
+  frameSource     String?
+  notes           String?
+
+  student StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  focusSession FocusSession? @relation(fields: [focusSessionId], references: [id], onDelete: SetNull)
+
+  @@index([studentId, detectedAt])
+  @@index([focusSessionId])
+}
+
+model SupportChat {
+  id             String   @id @default(cuid())
+  studentId      String
+  topicId        String?
+  title          String?
+  startedAt      DateTime @default(now())
+  endedAt        DateTime?
+  modelName      String?
+  supportSummary String?
+
+  student StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  topic   Topic?         @relation(fields: [topicId], references: [id], onDelete: SetNull)
+  messages ChatMessage[]
+  questionAttempts QuestionAttempt[]
+
+  @@index([studentId, startedAt])
+  @@index([topicId])
+}
+
+model ChatMessage {
+  id         String        @id @default(cuid())
+  chatId     String
+  actorRole  ChatActorRole
+  content    String
+  createdAt  DateTime      @default(now())
+  tokensUsed Int?
+
+  chat SupportChat @relation(fields: [chatId], references: [id], onDelete: Cascade)
+
+  @@index([chatId, createdAt])
+}
