@@ -223,7 +223,7 @@ Bu proje MIT Lisansı altında dağıtılmaktadır. Detaylar için [LICENSE](LIC
 ## 📧 İletişim
 
 **Proje Yöneticisi**: Fatih Bulut  
-**Email**: fatih.bulut@example.com  
+**Email**: fatihbulut394@gmail.com  
 **GitHub**: [@fatih-bulut](https://github.com/fatih-bulut)
 
 ---
